@@ -43,25 +43,33 @@ socket.on('joined', (me) => {
 });
 
 socket.on('room-closed', () => {
+  const wasHost = state && state.isHost;
   forgetMe();
-  showHome('That game is over. Ask the host for a new code.');
+  showHome(wasHost ? '' : 'That game is over. Ask the host for a new code.');
 });
 
-socket.on('problem', (message) => {
-  byId('problem').textContent = message;
-});
+// the join form, the host form and the host bar each have a line for problems
+function showProblem(message) {
+  for (const line of document.querySelectorAll('.problem')) line.textContent = message;
+}
+socket.on('problem', showProblem);
+
+// only sent to a host who plays along
+socket.on('host-state', renderHostBar);
 
 function showHome(problem) {
   setLight('off');
   state = null;
+  byId('host-bar').hidden = true;
+  showInvite(false);
   byId('rejoin').hidden = true;
-  byId('problem').textContent = problem;
+  showProblem(problem);
   showScreen('home');
 }
 
 byId('join-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  byId('problem').textContent = '';
+  showProblem('');
   socket.emit('join', byId('room').value, byId('name').value);
 });
 
@@ -102,7 +110,7 @@ socket.on('ready', (newRound) => {
   if (!state) return;
   round = newRound;
   if (!state.alive) {
-    showMessage('Spectating', `Round ${round} is being played. Watch the big screen!`);
+    showMessage('Spectating', `Round ${round} is being played. The results will show up here.`);
     return;
   }
   setLight('red');
@@ -147,7 +155,8 @@ function showMessage(title, text) {
   byId('message-name').textContent = state.name;
   byId('message-title').textContent = title;
   byId('message-text').textContent = text;
-  byId('leave').hidden = state.phase !== 'lobby';
+  // the host has a close button in the host bar instead
+  byId('leave').hidden = state.isHost || state.phase !== 'lobby';
   showScreen('message');
 }
 
@@ -156,14 +165,17 @@ socket.on('state', (newState) => {
   setLight('off');
 
   if (state.phase === 'lobby') {
-    showMessage("You're in!", `Room ${state.code}. Waiting for the host to start.`);
+    const text = state.isHost
+      ? 'Press Start when everyone has joined.'
+      : `Room ${state.code}. Waiting for the host to start.`;
+    showMessage("You're in!", text);
   } else if (state.phase === 'results' || state.phase === 'finished') {
     renderResults();
   } else if (state.alive) {
     // only happens when reconnecting in the middle of a round
     showMessage("You're back!", 'You missed this round. The next one starts soon.');
   } else {
-    showMessage('Spectating', 'A round is being played. Watch the big screen!');
+    showMessage('Spectating', 'A round is being played. The results will show up here.');
   }
 });
 
@@ -173,7 +185,7 @@ function renderResults() {
   byId('results-round').textContent = finished ? 'Final result' : roundTitle(state);
   byId('results-title').textContent = title;
   byId('results-text').textContent = text;
-  byId('leave-results').hidden = !finished;
+  byId('leave-results').hidden = state.isHost || !finished;
 
   const list = byId('results-list');
   if (finished) showStandings(list, state, state.name);

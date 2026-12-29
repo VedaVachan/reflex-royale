@@ -10,6 +10,27 @@
   <body class="player">
     <p id="banner" class="banner" role="status" hidden></p>
 
+    <div id="host-bar" class="host-bar" hidden>
+      <div class="host-bar-row">
+        <strong id="bar-code" class="code"></strong>
+        <span id="bar-count"></span>
+        <button id="invite" class="quiet" aria-expanded="false" aria-controls="invite-panel">Invite</button>
+        <button id="start" class="primary">Start</button>
+        <button id="next" class="primary">Next round</button>
+        <button id="again" class="primary">Play again</button>
+      </div>
+      <div id="bar-modes" class="host-bar-row" role="group" aria-label="Game mode">
+        <button data-mode="team" aria-pressed="false">Team <small>5 rounds</small></button>
+        <button data-mode="tournament" aria-pressed="false">Tournament <small>slower half out</small></button>
+      </div>
+      <div id="invite-panel" class="invite-panel" hidden>
+        <img id="qr" alt="QR code to join the game" />
+        <a id="join-link"></a>
+        <button id="close-room" class="quiet">Close room</button>
+      </div>
+      <p class="problem" role="alert"></p>
+    </div>
+
     <section id="home" class="screen">
       <h1 class="logo">Reflex <b>Royale</b></h1>
       <p>Wait for green. Tap first.</p>
@@ -22,10 +43,25 @@
         <label for="name">Your name</label>
         <input id="name" maxlength="16" autocomplete="off" required />
         <button class="primary">Join game</button>
-        <p id="problem" class="problem" role="alert"></p>
+        <p class="problem" role="alert"></p>
       </form>
 
-      <p>Got the big screen? <a href="/host.html">Host a game</a></p>
+      <button id="host" class="quiet">Host a game</button>
+    </section>
+
+    <section id="host-setup" class="screen" hidden>
+      <h1>Host a game</h1>
+      <form id="host-form">
+        <label class="checkbox"><input id="playing" type="checkbox" checked /> I'm playing too</label>
+        <p id="host-hint"></p>
+        <div id="host-name-field">
+          <label for="host-name">Your name</label>
+          <input id="host-name" maxlength="16" autocomplete="off" required />
+        </div>
+        <button class="primary">Create room</button>
+        <p class="problem" role="alert"></p>
+      </form>
+      <button id="back" class="quiet">Back</button>
     </section>
 
     <section id="message" class="screen stage" hidden>
@@ -54,6 +90,7 @@
       crossorigin="anonymous"
     ></script>
     <script src="shared.js"></script>
+    <script src="host-bar.js"></script>
     <script src="player.js"></script>
   </body>
 </html>

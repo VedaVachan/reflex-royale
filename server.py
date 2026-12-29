@@ -68,7 +68,9 @@ async def send_outbox():
 
 def send_host_state(room):
     if room.host_sid:
-        send(room.host_sid, 'state', game.get_host_view(room))
+        # a host who plays along already gets 'state' as a player
+        event = 'host-state' if room.host_player else 'state'
+        send(room.host_sid, event, game.get_host_view(room))
 
 
 def send_player_state(room, player):
@@ -130,7 +132,8 @@ def close_room(room):
     game.delete_room(room)
     send(room.code, 'room-closed')
     if room.host_sid:
-        send(room.host_sid, 'room-closed')
+        if not room.host_player:
+            send(room.host_sid, 'room-closed')
         rooms_by_host_sid.pop(room.host_sid, None)
     for player in room.players:
         players_by_sid.pop(player.sid, None)
@@ -174,6 +177,10 @@ async def connect_player(sid, room, player):
         players_by_sid.pop(old_sid, None)
         disconnect_old_tab(old_sid)
     players_by_sid[sid] = (room, player)
+    if player is room.host_player:
+        rooms_by_host_sid.pop(old_sid, None)
+        rooms_by_host_sid[sid] = room
+        room.host_sid = sid
     await sio.enter_room(sid, room.code)
 
     send(sid, 'joined', {'code': room.code, 'playerId': player.id, 'name': player.name})
@@ -196,6 +203,20 @@ def on_create_room(sid):
     room = game.create_room()
     send(sid, 'room-created', {'code': room.code, 'hostId': room.host_id})
     connect_host(sid, room)
+
+
+@sio.on('host-and-play')
+async def on_host_and_play(sid, name=None):
+    if find_player(sid)[1] or find_hosted_room(sid):
+        return  # double tap on create
+    room = game.create_room()
+    player, error = game.add_player(room, to_text(name))
+    if error:
+        game.delete_room(room)
+        send(sid, 'problem', error)
+        return
+    room.host_player = player
+    await connect_player(sid, room, player)
 
 
 @sio.on('rejoin-host')
@@ -280,6 +301,9 @@ def on_tap(sid, round_number=None, ms=None):
 async def on_leave(sid):
     room, player = find_player(sid)
     if not player:
+        return
+    if player is room.host_player:
+        close_room(room)  # nobody else could start the next round
         return
     game.remove_player(room, player)
     player.sid = None

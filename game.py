@@ -45,6 +45,8 @@ class Room:
     # secret, the host needs it to reconnect
     host_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     host_sid: str | None = None
+    # only set when the host plays along on their phone
+    host_player: Player | None = None
     mode: str = 'team'
     phase: str = 'lobby'
     round: int = 0
@@ -300,6 +302,7 @@ def get_player_view(room, player):
     return {
         'code': room.code,
         'name': player.name,
+        'isHost': player is room.host_player,
         'alive': player.alive,
         'mode': room.mode,
         'phase': room.phase,

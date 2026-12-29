@@ -203,21 +203,102 @@ body.green {
   outline: 3px solid var(--yellow);
 }
 
+.player {
+  display: flex;
+  flex-direction: column;
+}
+
 .player .screen {
+  width: 100%;
   max-width: 30rem;
   margin: 0 auto;
   padding: 1.5rem;
 }
 
-.player #home {
+.player #home,
+.player #host-setup {
   display: grid;
   gap: 1rem;
 }
 
 .player .stage {
+  flex: 1;
   max-width: none;
-  min-height: 100vh;
-  min-height: 100dvh;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 700;
+}
+
+.checkbox input {
+  width: 1.5rem;
+  height: 1.5rem;
+  accent-color: var(--yellow);
+}
+
+.host-bar {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.host-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.host-bar button {
+  padding: 0.5rem 0.7rem;
+  font-size: 1rem;
+}
+
+.host-bar .code {
+  color: var(--yellow);
+  font-size: 1.3rem;
+}
+
+#bar-count {
+  margin-right: auto;
+}
+
+#bar-modes button {
+  flex: 1;
+  background: var(--panel);
+}
+
+#bar-modes small {
+  display: block;
+  color: var(--muted);
+}
+
+#bar-modes [aria-pressed='true'] {
+  box-shadow: inset 0 0 0 3px var(--yellow);
+}
+
+.invite-panel {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+}
+
+.invite-panel img {
+  width: 11rem;
+  height: 11rem;
+  border-radius: 0.8rem;
+  background: white;
+}
+
+.host-bar .problem:empty {
+  display: none;
 }
 
 #tap {
