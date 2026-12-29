@@ -12,10 +12,15 @@ I picked this idea because anyone can understand it in a few seconds. You don't 
 
 ## How to play
 
-**If you're hosting** (on a laptop or TV):
+**If you're hosting**, click "Host a game" first. There are two ways to do it:
 
-1. Click "Host a game" and pick a mode.
-2. Wait for everyone to join, then press Start.
+- **Host and play from your phone.** Leave "I'm playing too" on and enter your name. You play like everyone else, with a small bar on top to invite people, pick a mode and start the rounds. If you go out in a tournament, you keep the bar.
+- **Use a big screen**, like a laptop or TV. Turn "I'm playing too" off. This screen shows the QR code and the results, and doesn't play.
+
+Then:
+
+1. Pick a mode and wait for everyone to join.
+2. Press Start.
 3. Press "Next round" when people are ready.
 
 **If you're playing** (on your phone):
@@ -54,6 +59,7 @@ The server has to run as a single process (one uvicorn worker). The rooms are in
 - If the server restarts, running games are lost.
 - The free server sleeps when nobody is using it, so the first load can take up to a minute.
 - If you lose connection during a round, it counts as no tap.
+- I fixed an empty host page: the browser could mix old saved files with new ones, so now the server tells it to check for a new version every time.
 
 ## Run it yourself
 
@@ -76,7 +82,18 @@ You can also add fake players to a room. The bots and tests need a few extra pac
 python scripts/bots.py ABCD 30
 ```
 
-To use bots on the live site, add its URL at the end. To test the game rules, run `pytest`.
+To use bots on the live site, add its URL at the end.
+
+## Running the tests
+
+The tests also need the packages from `requirements-dev.txt`, and a browser for Playwright:
+
+```
+playwright install chromium
+pytest
+```
+
+`tests/test_game.py` checks the rules. `tests/test_server.py` starts the real server and plays short rounds against it. `tests/test_browser.py` opens the host pages in a real browser, on a desktop and two phone sizes.
 
 ## Deploying it
 
