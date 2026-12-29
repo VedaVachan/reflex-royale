@@ -2,7 +2,7 @@
 
 A quick reaction game for the office, played on your phone.
 
-Live link: _add link here_
+Live link: https://reflex-royale-u398.onrender.com
 
 ## The game
 
@@ -59,7 +59,7 @@ The server has to run as a single process (one uvicorn worker). The rooms are in
 - If the server restarts, running games are lost.
 - The free server sleeps when nobody is using it, so the first load can take up to a minute.
 - If you lose connection during a round, it counts as no tap.
-- I fixed an empty host page: the browser could mix old saved files with new ones, so now the server tells it to check for a new version every time.
+- The browser could mix old saved files with new ones after an update, so now the server tells it to check for a new version every time.
 
 ## Run it yourself
 
