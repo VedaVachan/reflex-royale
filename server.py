@@ -23,6 +23,15 @@ rooms_by_host_sid = {}
 timers = {}  # room code -> task
 
 
+# without this the browser may keep using an old shared.js together with a new host.js,
+# and then the page stays empty. no-cache means it has to ask if the file changed
+@fastapi_app.middleware('http')
+async def always_check_for_new_files(request: Request, call_next):
+    response = await call_next(request)
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
 @fastapi_app.get('/qr/{code}')
 async def qr_code(code: str, request: Request):
     if not game.get_room(code):
