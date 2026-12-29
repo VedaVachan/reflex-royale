@@ -148,7 +148,11 @@ io.on('connection', (socket) => {
 
   socket.on('create-room', () => {
     const oldRoom = findHostedRoom(socket);
-    if (oldRoom) closeRoom(oldRoom);
+    if (oldRoom) {
+      // The host page answers "room-closed" by creating a room, so don't tell it.
+      oldRoom.hostSocketId = null;
+      closeRoom(oldRoom);
+    }
     const room = game.createRoom();
     socket.emit('room-created', { code: room.code, hostId: room.hostId });
     connectHost(socket, room);
