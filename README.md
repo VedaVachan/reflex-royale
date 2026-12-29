@@ -38,13 +38,15 @@ Some special cases:
 
 ## How I built it
 
-- **Node.js and Express** run the server.
-- **Socket.IO** sends "go" to all phones at once, and reconnects a phone if it drops off.
+- **Python with FastAPI** for the server. I chose Python because the game rules are easy to read in it, and FastAPI can handle many open connections at once.
+- **Socket.IO** sends "go" to all phones at once, and reconnects a phone if it drops off. The server uses python-socketio, and the pages use the normal Socket.IO browser script.
 - **Plain HTML, CSS and JavaScript** for the pages. There are only two, so I didn't need a framework.
 - **No database.** Games are short, so they're kept in memory and deleted after 30 minutes without activity.
 - **Render** for hosting, because the free plan supports WebSockets.
 
-The game rules are in `game.js`, and the connections and timers are in `server.js`.
+The game rules are in `game.py`, and the connections and timers are in `server.py`.
+
+The server has to run as a single process (one uvicorn worker). The rooms are in memory, so with more workers, players in the same room could end up in different processes.
 
 ## Known issues
 
@@ -55,22 +57,35 @@ The game rules are in `game.js`, and the connections and timers are in `server.j
 
 ## Run it yourself
 
-You need Node.js 20 or newer.
+You need Python 3.11 or newer.
 
 ```
-npm install
-npm start
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn server:app --reload --port 3000
 ```
 
-Then open http://localhost:3000. To join from your phone, use the wifi address shown in the terminal instead.
+On Mac or Linux, the second line is `source .venv/bin/activate`.
 
-You can also add fake players to a room. This adds 30 bots to room ABCD:
+Then open http://localhost:3000. To join from your phone, start it with `python server.py` instead and use the wifi address shown in the terminal.
+
+You can also add fake players to a room. The bots and tests need a few extra packages, so run `pip install -r requirements-dev.txt` first. This adds 30 bots to room ABCD:
 
 ```
-npm run bots -- ABCD 30
+python scripts/bots.py ABCD 30
 ```
 
-To use bots on the live site, add its URL at the end. To test the game rules, run `npm test`.
+To use bots on the live site, add its URL at the end. To test the game rules, run `pytest`.
+
+## Deploying it
+
+These are the settings for Render:
+
+- Runtime: Python 3
+- Build command: `pip install -r requirements.txt`
+- Start command: `uvicorn server:app --host 0.0.0.0 --port $PORT`
+- Environment variable: `PYTHON_VERSION` set to `3.12`
 
 ## If I had more time
 
