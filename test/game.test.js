@@ -1,4 +1,3 @@
-// Tests for the rules in game.js. Run with: npm test
 const test = require('node:test');
 const assert = require('node:assert');
 const game = require('../game');
@@ -10,19 +9,20 @@ function makeRoom(mode, playerCount) {
   return room;
 }
 
-// Plays one round. times[i] belongs to the i-th player still in the game:
-// a number is a reaction time, 0 is a false start, null is no tap.
+// times are in player order: 0 is a false start, null is no tap
 function playRound(room, times) {
-  const active = room.players.filter((player) => player.alive);
+  const alivePlayers = room.players.filter((player) => player.alive);
   game.startRound(room);
   game.goGreen(room);
-  active.forEach((player, i) => {
+  alivePlayers.forEach((player, i) => {
     if (times[i] !== null) game.recordTap(room, player, room.round, times[i]);
   });
   game.endRound(room);
 }
 
-const aliveNames = (room) => room.players.filter((p) => p.alive).map((p) => p.name);
+function aliveNames(room) {
+  return room.players.filter((player) => player.alive).map((player) => player.name);
+}
 
 test('room codes are 4 letters without O or I', () => {
   for (let i = 0; i < 200; i++) assert.match(game.createRoom().code, /^[A-HJ-NP-Z]{4}$/);
@@ -72,7 +72,7 @@ test('tapping on red or under 100 ms is a false start', () => {
   const room = makeRoom('team', 3);
   const [early, guess, fine] = room.players;
   game.startRound(room);
-  game.recordTap(room, early, 1, 250); // still red, whatever time it claims
+  game.recordTap(room, early, 1, 250); // still red, so the 250 is ignored
   game.goGreen(room);
   game.recordTap(room, guess, 1, 99);
   game.recordTap(room, fine, 1, 100);
@@ -101,7 +101,7 @@ test('tournament: the slower half goes out, rounded down', () => {
 
 test('tournament: false starts and misses go out before slow players', () => {
   const room = makeRoom('tournament', 6);
-  playRound(room, [0, null, 200, 300, 400, 500]); // 3 go out: both misses + the slowest
+  playRound(room, [0, null, 200, 300, 400, 500]);
   assert.deepEqual(aliveNames(room), ['P3', 'P4', 'P5']);
 });
 
@@ -140,7 +140,7 @@ test('tournament: any size ends with exactly one champion', () => {
     while (room.phase !== 'finished') {
       assert.ok(room.round < 500, 'the tournament never ended');
       const count = aliveNames(room).length;
-      // Few distinct times, so there are plenty of ties and false starts.
+      // only 30 possible times, so ties and false starts happen a lot
       playRound(room, Array.from({ length: count }, () => Math.floor(Math.random() * 30) * 10 + 80));
     }
     assert.equal(aliveNames(room).length, 1);

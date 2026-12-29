@@ -1,80 +1,65 @@
 # Reflex Royale
 
-A reaction-time game for the office, played on everyone's own phone.
+Live link: _add link here_
 
-**Play it here:** _add the live link_
+## What it is and why I picked it
 
-Your phone shows red: "Wait…". After a random delay it turns green: "TAP!". The fastest tap wins. Tapping on red is a false start.
+Reflex Royale is a reaction game for the office. Everyone joins from their own phone. The screen is red and says "Wait…", then after a random delay it turns green and says "TAP!". The fastest tap wins, and tapping while it's still red is a false start.
 
-## Why this game
-
-- You understand it in seconds, and it needs no language, trivia or gaming skill.
-- A round takes about 20 seconds including the results, so it fits in a coffee break.
-- It works in the browser of any phone. There is nothing to install.
-- Everyone plays at the same time, so 100 players don't have to wait for turns.
+I picked it because it takes a few seconds to explain and doesn't depend on language, trivia or being good at games. A round takes about 20 seconds with the results, and it runs in any phone browser. Everyone plays at the same time, so it works for 2 people and also for 100 without anyone waiting for a turn.
 
 ## How to play
 
-**Host (laptop or TV):** open the site, choose "Host a game", pick a mode, and press Start once everyone has joined. Press "Next round" after each round. The host doesn't play.
+The host opens the site on a laptop or TV, clicks "Host a game", picks a mode and presses Start when everyone has joined. The host doesn't play, they just press "Next round" when people are ready.
 
-**Players (phone):** scan the QR code or enter the 4-letter room code, type a name, and wait for the host.
+Players scan the QR code or type the 4-letter room code, enter a name and wait for the host.
 
-| | Team mode | Tournament mode |
-|---|---|---|
-| Players | 2–15 | 2 or more, tested with 100 |
-| Format | 5 rounds | Knockout until one champion is left |
-| Rule | Lowest total time wins | The slower half goes out each round |
-| False start or no tap | Counts as 1000 ms | You go out first |
+Team mode is for 2 to 15 players and has 5 rounds. Your score is your total reaction time, so the lowest score wins. A false start or no tap counts as 1000 ms. A very slow tap is also capped at 1000 ms, because otherwise not tapping would be better than tapping late.
+
+## How the tournament works
+
+Tournament mode is a knockout for any number of players. Everyone still in plays each round together. False starts and misses go out first, then the slowest players, until half the group (rounded down) is out. This repeats until one champion is left. Players who are out can keep watching the results on their phone.
+
+A few cases I had to decide on:
+
+If players are tied exactly at the cutoff, they all stay in, since there is no fair way to choose between them. If everyone misses, nobody goes out and the round is replayed. If more than half miss, they all go out, even though that is more than the usual half.
 
 ## Tech choices
 
-- **Node.js, Express and Socket.IO:** Socket.IO pushes updates to every screen instantly and reconnects by itself when a phone drops off.
-- **No database:** a game lasts minutes, so rooms live in memory and are deleted after 30 idle minutes.
-- **Plain HTML, CSS and JavaScript:** loads quickly on phones and has no build step.
-- **Render:** free hosting that supports WebSockets.
+The server is Node.js with Express and Socket.IO. I used Socket.IO because the server has to push "go" to every phone at once, and it reconnects on its own when a phone drops off the network.
 
-| File | What it does |
-|---|---|
-| `game.js` | The rules: rooms, scoring, elimination. No network code. |
-| `server.js` | Connections, timers, and sending the state to each screen. |
-| `public/host.*`, `public/index.html`, `public/player.js` | The host screen and the phone screen. |
-| `scripts/bots.js`, `test/` | Fake players, and tests for the rules. |
+There is no database. A game lasts a few minutes, so rooms are kept in memory and deleted after 30 minutes without activity.
 
-## Fairness
+The frontend is plain HTML, CSS and JavaScript. There are only two pages, so a framework and build step seemed like more than I needed, and it keeps the page small on phones.
 
-Each phone measures its own reaction time, from the moment it turns green to the tap, and sends only the result. A slow connection therefore doesn't cost you time. The trade-off is that someone could modify the page and send fake times, which I think is fine for an office game. Anything under 100 ms counts as a false start, because people can't react that fast.
+It's set up for Render because the free plan supports WebSockets.
 
-## Decisions where the rules were open
+The rules are in `game.js`, which has no socket code, so they can be tested without a server. `server.js` handles connections and timers.
 
-- **More than half miss in a tournament round:** all of them go out. If everyone misses, the round is replayed.
-- **Exact tie at the cutoff:** everyone who tied stays in.
-- **Slow taps in team mode:** a tap never costs more than 1000 ms, otherwise not tapping would beat tapping late.
-- **Losing connection mid-round:** counts as no tap, and you are back in for the next round if you're still in the game.
-- **Rejoining:** a refresh puts you straight back in. A new tab shows a "Rejoin" button instead, so several players can be tested in one browser.
-- **Play again:** the host can restart with the same players, so nobody has to scan the code again.
+## Trade-offs and known issues
 
-## Known limitations and next steps
+Each phone measures its own reaction time, from when it turns green to the tap, and sends the result to the server. This way a slow connection doesn't make your time worse. The downside is that someone could edit the page and send a fake time. I think that's fine for an office game, but it wouldn't be for one with prizes. Times under 100 ms count as false starts, because nobody reacts that fast.
 
-- All games live in the memory of one server, so a restart ends them.
-- The free host sleeps when idle, so the first visit can take up to a minute to load.
-- Phones differ slightly in screen and touch speed, which can matter by a few milliseconds.
-- Ideas for later: more mini-games, team against team, a saved leaderboard.
+Everything is in the memory of one server, so if it restarts, running games are lost. The free host also goes to sleep when nobody uses it, so the first load can take up to a minute.
 
-## Run it locally
+If you lose connection in the middle of a round, it counts as no tap. In team mode you're back for the next round, but in a tournament it usually knocks you out.
 
-Needs Node.js 20 or newer.
+## Running it locally
 
-```
-npm install
-npm start
-npm test
-```
+You need Node.js 20 or newer.
 
-Open http://localhost:3000. To join from real phones, open the Wi-Fi address that the server prints instead, so the QR code points to it.
+- Run `npm install`, then `npm start`
+- Open http://localhost:3000
+- To join from a phone on the same wifi, open the wifi address printed in the terminal instead of localhost, so that the QR code works
+- Run `npm test` to test the game rules
 
-Add 30 fake players to a room, locally or on the live site:
+To try a tournament without 30 phones, host a game and add bots with the room code. Add a URL at the end to use them on the live site.
 
 ```
 npm run bots -- ABCD 30
 npm run bots -- ABCD 30 https://your-app.onrender.com
 ```
+
+## If I had more time
+
+I'd add a second mini-game, for example tapping a target that moves, using the same rooms and tournament rules. I'd also like a team-against-team mode where departments compete on their average time. The last one is a saved leaderboard, so the office could see its best times across weeks, which would need a small database.

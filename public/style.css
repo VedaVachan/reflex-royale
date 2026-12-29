@@ -12,7 +12,7 @@
   box-sizing: border-box;
 }
 
-/* Our display rules below would otherwise beat the hidden attribute. */
+/* display: grid/flex below would override the hidden attribute */
 [hidden] {
   display: none !important;
 }
@@ -20,7 +20,7 @@
 body {
   margin: 0;
   min-height: 100vh;
-  min-height: 100dvh; /* leaves room for the phone's address bar */
+  min-height: 100dvh; /* dvh accounts for the phone's address bar */
   background: var(--bg);
   color: var(--text);
   font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
@@ -58,8 +58,6 @@ a {
 .logo b {
   color: var(--yellow);
 }
-
-/* ---------- Buttons and form ---------- */
 
 button,
 input {
@@ -131,8 +129,6 @@ form .primary {
   text-align: center;
 }
 
-/* ---------- Red and green ---------- */
-
 body.red {
   background: var(--red);
 }
@@ -149,7 +145,6 @@ body.green {
   }
 }
 
-/* A screen with one big message in the middle */
 .stage {
   display: flex;
   flex-direction: column;
@@ -162,8 +157,6 @@ body.green {
 .stage h1 {
   font-size: clamp(3rem, 17vw, 9rem);
 }
-
-/* ---------- Results ---------- */
 
 .rows {
   list-style: none;
@@ -210,8 +203,6 @@ body.green {
   outline: 3px solid var(--yellow);
 }
 
-/* ---------- Player page (phone) ---------- */
-
 .player .screen {
   max-width: 30rem;
   margin: 0 auto;
@@ -237,8 +228,6 @@ body.green {
   -webkit-tap-highlight-color: transparent;
   cursor: pointer;
 }
-
-/* ---------- Host page (laptop or TV) ---------- */
 
 .host header {
   display: flex;
@@ -344,7 +333,6 @@ body.green {
   color: var(--muted);
 }
 
-/* Long lists flow into columns so 100 players fit on a TV. */
 .host .rows {
   columns: 20rem;
 }

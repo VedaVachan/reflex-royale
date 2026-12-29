@@ -1,12 +1,7 @@
-// The host screen. The server sends the full state after every change,
-// and render() draws it. The host page makes no game decisions itself.
-
 const socket = io();
-const STORAGE_KEY = 'reflex-host'; // { code, hostId }
+const STORAGE_KEY = 'reflex-host';
 
-// ---------- Connecting ----------
-
-// Runs on page load and again after every automatic reconnect.
+// also runs after every reconnect, not just on page load
 socket.on('connect', () => {
   byId('banner').hidden = true;
   const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -15,16 +10,18 @@ socket.on('connect', () => {
 });
 
 socket.on('disconnect', (reason) => {
-  // The server only disconnects us when this room was opened in another tab.
+  // the server only kicks us when the same room gets opened in another tab
   const replaced = reason === 'io server disconnect';
-  showBanner(replaced ? 'This room is open in another tab.' : 'Connection lost. Reconnecting…');
+  byId('banner').textContent = replaced
+    ? 'This room is open in another tab.'
+    : 'Connection lost. Reconnecting…';
+  byId('banner').hidden = false;
 });
 
 socket.on('room-created', (room) => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(room));
 });
 
-// The room expired or the server restarted, so start a fresh one.
 socket.on('room-closed', () => {
   localStorage.removeItem(STORAGE_KEY);
   socket.emit('create-room');
@@ -35,13 +32,6 @@ socket.on('state', render);
 socket.on('problem', (message) => {
   byId('problem').textContent = message;
 });
-
-function showBanner(text) {
-  byId('banner').textContent = text;
-  byId('banner').hidden = false;
-}
-
-// ---------- Buttons ----------
 
 byId('start').addEventListener('click', () => socket.emit('start-game'));
 byId('next').addEventListener('click', () => socket.emit('next-round'));
@@ -56,8 +46,6 @@ byId('new-room').addEventListener('click', () => {
 for (const button of document.querySelectorAll('[data-mode]')) {
   button.addEventListener('click', () => socket.emit('set-mode', button.dataset.mode));
 }
-
-// ---------- Drawing ----------
 
 function render(state) {
   document.body.classList.toggle('red', state.phase === 'waiting');
@@ -85,10 +73,10 @@ function renderLobby(state) {
 
   byId('players').replaceChildren(
     ...state.players.map((player) => {
-      const item = document.createElement('li');
-      item.textContent = player.connected ? player.name : `${player.name} (offline)`;
-      item.classList.toggle('offline', !player.connected);
-      return item;
+      const nameTag = document.createElement('li');
+      nameTag.textContent = player.connected ? player.name : `${player.name} (offline)`;
+      nameTag.classList.toggle('offline', !player.connected);
+      return nameTag;
     })
   );
 }
@@ -128,7 +116,7 @@ function getResultsTitle(state) {
   if (state.mode === 'team') {
     return fastest.status === 'ok' ? `${fastest.name} was fastest` : 'Nobody got a time';
   }
-  const outCount = state.results.filter((result) => result.eliminated).length;
+  const outCount = state.results.filter((roundResult) => roundResult.eliminated).length;
   if (outCount === 0) return 'Nobody is out. Play it again!';
   return `${outCount} out, ${state.aliveCount} still in`;
 }

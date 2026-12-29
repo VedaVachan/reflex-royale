@@ -1,6 +1,3 @@
-// Web server and Socket.IO events.
-// This file handles connections and timing. The rules of the game are in game.js.
-
 const http = require('http');
 const os = require('os');
 const path = require('path');
@@ -10,29 +7,22 @@ const { Server } = require('socket.io');
 const game = require('./game');
 
 const PORT = process.env.PORT || 3000;
-const MIN_RED_MS = 1500;
-const MAX_RED_MS = 5000;
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-// ---------- Web pages ----------
-
-// Render sits in front of us as a proxy. This makes req.protocol say "https".
+// render puts a proxy in front, without this the QR link says http instead of https
 app.set('trust proxy', true);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-// The QR code image for a room's join link.
 app.get('/qr/:code', async (req, res) => {
   if (!game.getRoom(req.params.code)) return res.sendStatus(404);
   const joinUrl = `${req.protocol}://${req.get('host')}/?room=${req.params.code}`;
   const svg = await QRCode.toString(joinUrl, { type: 'svg', margin: 2 });
   res.type('svg').send(svg);
 });
-
-// ---------- Sending state to screens ----------
 
 function sendHostState(room) {
   if (room.hostSocketId) io.to(room.hostSocketId).emit('state', game.getHostView(room));
@@ -47,9 +37,7 @@ function sendStateToAll(room) {
   for (const player of room.players) sendPlayerState(room, player);
 }
 
-// ---------- Running a round ----------
-
-const timers = new Map(); // room code -> the one timer that room is waiting for
+const timers = new Map(); // room code -> timeout
 
 function setRoomTimer(room, callback, ms) {
   clearTimeout(timers.get(room.code));
@@ -61,22 +49,21 @@ function clearRoomTimer(room) {
   timers.delete(room.code);
 }
 
-// Red screen, then green after a random delay.
 function startRound(room) {
   game.startRound(room);
   io.to(room.code).emit('ready', room.round);
   sendHostState(room);
 
-  const delay = MIN_RED_MS + Math.random() * (MAX_RED_MS - MIN_RED_MS);
+  const delay = game.MIN_RED_MS + Math.random() * (game.MAX_RED_MS - game.MIN_RED_MS);
   setRoomTimer(room, () => goGreen(room), delay);
-  finishRoundIfDone(room); // only true here if every remaining player is offline
+  finishRoundIfDone(room); // in case every player left is offline
 }
 
 function goGreen(room) {
   game.goGreen(room);
   io.to(room.code).emit('go');
   sendHostState(room);
-  setRoomTimer(room, () => finishRound(room), game.TAP_WINDOW_MS);
+  setRoomTimer(room, () => finishRound(room), game.ROUND_TIMEOUT_MS);
 }
 
 function finishRound(room) {
@@ -93,32 +80,28 @@ function finishRoundIfDone(room) {
 function closeRoom(room) {
   clearRoomTimer(room);
   game.deleteRoom(room);
-  io.to(room.code).emit('room-closed'); // players
+  io.to(room.code).emit('room-closed');
   if (room.hostSocketId) io.to(room.hostSocketId).emit('room-closed');
   io.socketsLeave(room.code);
 }
 
-// ---------- Socket events ----------
-
-// Anyone can send us anything, so only accept real strings.
+// clients can send anything, and calling .trim() on an object would crash the server
 function toText(value) {
   return typeof value === 'string' ? value : '';
 }
 
-// The room this socket is hosting, if any.
 function findHostedRoom(socket) {
   const room = game.getRoom(socket.data.code);
   if (!room || room.hostSocketId !== socket.id) return null;
-  game.touchRoom(room);
+  room.lastActivity = Date.now();
   return room;
 }
 
-// The room and player this socket is playing as, if any.
 function findPlayer(socket) {
   const room = game.getRoom(socket.data.code);
   const player = room && room.players.find((p) => p.socketId === socket.id);
   if (!player) return {};
-  game.touchRoom(room);
+  room.lastActivity = Date.now();
   return { room, player };
 }
 
@@ -126,7 +109,7 @@ function connectHost(socket, room) {
   const oldSocketId = room.hostSocketId;
   room.hostSocketId = socket.id;
   socket.data.code = room.code;
-  if (oldSocketId) io.in(oldSocketId).disconnectSockets(); // an older tab
+  if (oldSocketId) io.in(oldSocketId).disconnectSockets(); // same person in an older tab
   sendHostState(room);
 }
 
@@ -135,8 +118,8 @@ function connectPlayer(socket, room, player) {
   player.socketId = socket.id;
   player.connected = true;
   socket.data.code = room.code;
-  socket.join(room.code); // so io.to(room.code) reaches every player
-  if (oldSocketId) io.in(oldSocketId).disconnectSockets(); // an older tab
+  socket.join(room.code);
+  if (oldSocketId) io.in(oldSocketId).disconnectSockets(); // same person in an older tab
 
   socket.emit('joined', { code: room.code, playerId: player.id, name: player.name });
   sendPlayerState(room, player);
@@ -144,12 +127,10 @@ function connectPlayer(socket, room, player) {
 }
 
 io.on('connection', (socket) => {
-  // ----- Host -----
-
   socket.on('create-room', () => {
     const oldRoom = findHostedRoom(socket);
     if (oldRoom) {
-      // The host page answers "room-closed" by creating a room, so don't tell it.
+      // the host page creates a room when it hears room-closed, so telling it here would loop
       oldRoom.hostSocketId = null;
       closeRoom(oldRoom);
     }
@@ -191,16 +172,14 @@ io.on('connection', (socket) => {
     sendStateToAll(room);
   });
 
-  // ----- Player -----
-
   socket.on('join', (code, name) => {
-    if (findPlayer(socket).player) return; // double tap on the Join button
+    if (findPlayer(socket).player) return; // double tap on join
     const room = game.getRoom(toText(code).trim().toUpperCase());
     if (!room) return socket.emit('problem', 'No room with that code.');
 
     const { player, error } = game.addPlayer(room, toText(name));
     if (error) return socket.emit('problem', error);
-    game.touchRoom(room);
+    room.lastActivity = Date.now();
     connectPlayer(socket, room, player);
   });
 
@@ -214,7 +193,7 @@ io.on('connection', (socket) => {
   socket.on('tap', (round, ms) => {
     const { room, player } = findPlayer(socket);
     if (!player || !game.recordTap(room, player, round, ms)) return;
-    sendHostState(room); // updates "12 of 30 tapped"
+    sendHostState(room);
     finishRoundIfDone(room);
   });
 
@@ -228,13 +207,11 @@ io.on('connection', (socket) => {
     finishRoundIfDone(room);
   });
 
-  // ----- Both -----
-
   socket.on('disconnect', () => {
-    // After a reconnect the room points at the NEW socket, so when the old one
-    // finally closes, neither of these finds anything and nothing happens.
     const room = game.getRoom(socket.data.code);
     if (!room) return;
+    // after a reconnect the room already has the new socket id, so an old
+    // socket closing late doesn't match anything here
     if (room.hostSocketId === socket.id) room.hostSocketId = null;
 
     const player = room.players.find((p) => p.socketId === socket.id);
@@ -245,20 +222,18 @@ io.on('connection', (socket) => {
   });
 });
 
-// ---------- Clean up and start ----------
-
 setInterval(() => {
   for (const room of game.getIdleRooms()) closeRoom(room);
 }, 60 * 1000);
 
 server.listen(PORT, () => {
-  console.log(`Reflex Royale is running on http://localhost:${PORT}`);
+  console.log(`listening on ${PORT}`);
   if (process.env.NODE_ENV === 'production') return;
 
-  // Phones can't open "localhost", so print this computer's Wi-Fi address too.
+  // phones can't open localhost, so print the wifi address too
   for (const address of Object.values(os.networkInterfaces()).flat()) {
     if (address.family === 'IPv4' && !address.internal) {
-      console.log(`Phones on the same Wi-Fi:  http://${address.address}:${PORT}`);
+      console.log(`on wifi: http://${address.address}:${PORT}`);
     }
   }
 });

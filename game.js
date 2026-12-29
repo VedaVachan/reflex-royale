@@ -1,45 +1,39 @@
-// Pure game logic: rooms, rounds, scoring and elimination.
-// There is no socket code and there are no timers here. server.js decides WHEN
-// things happen, this file decides WHAT happens.
-//
-// A room moves through these phases:
-//
-//   lobby -> waiting (red) -> go (green) -> results -> waiting -> ... -> finished
-
 const crypto = require('crypto');
 
 const TEAM_ROUNDS = 5;
 const TEAM_MAX_PLAYERS = 15;
 const MIN_PLAYERS = 2;
-const PENALTY_MS = 1000; // team score for a false start or no tap
-const ANTICIPATION_MS = 100; // faster than this is a guess, not a reaction
-const TAP_WINDOW_MS = 3000; // how long the screen stays green
+const MIN_RED_MS = 1500;
+const MAX_RED_MS = 5000;
+const ROUND_TIMEOUT_MS = 3000;
+const MISS_PENALTY_MS = 1000;
+// nobody really reacts faster than this, so it has to be a guess
+const FALSE_START_MS = 100;
 const ROOM_MAX_IDLE_MS = 30 * 60 * 1000;
 const MAX_NAME_LENGTH = 16;
-const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no O or I
+const CODE_LENGTH = 4;
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // no O or I, they look like 0 and 1
 
-const rooms = new Map(); // room code -> room
-
-// ---------- Rooms ----------
+const rooms = new Map();
 
 function createRoom() {
   let code;
   do {
     code = '';
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < CODE_LENGTH; i++) {
       code += CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)];
     }
   } while (rooms.has(code));
 
   const room = {
     code,
-    hostId: crypto.randomUUID(), // secret that lets the host reconnect
+    hostId: crypto.randomUUID(), // secret, the host needs it to reconnect
     hostSocketId: null,
-    mode: 'team', // 'team' or 'tournament'
+    mode: 'team',
     phase: 'lobby',
     round: 0,
     players: [],
-    results: [], // ranked results of the last round
+    roundResults: [],
     lastActivity: Date.now(),
   };
   rooms.set(code, room);
@@ -54,10 +48,6 @@ function deleteRoom(room) {
   rooms.delete(room.code);
 }
 
-function touchRoom(room) {
-  room.lastActivity = Date.now();
-}
-
 function getIdleRooms(now = Date.now()) {
   return [...rooms.values()].filter((room) => now - room.lastActivity > ROOM_MAX_IDLE_MS);
 }
@@ -67,17 +57,14 @@ function setMode(room, mode) {
   if (mode === 'team' || mode === 'tournament') room.mode = mode;
 }
 
-// ---------- Players ----------
-
-// Trims the name, limits it to 16 characters, and adds a number if it is taken.
-// Returns '' if there is nothing left.
 function makeUniqueName(room, rawName) {
-  const letters = [...rawName.trim().replace(/\s+/g, ' ')]; // [...] keeps emoji whole
+  const letters = [...rawName.trim().replace(/\s+/g, ' ')]; // spread so emoji don't get cut in half
   const baseName = letters.slice(0, MAX_NAME_LENGTH).join('').trim();
   if (!baseName) return '';
 
-  const isTaken = (name) =>
-    room.players.some((player) => player.name.toLowerCase() === name.toLowerCase());
+  function isTaken(name) {
+    return room.players.some((player) => player.name.toLowerCase() === name.toLowerCase());
+  }
 
   let name = baseName;
   for (let number = 2; isTaken(name); number++) {
@@ -87,7 +74,6 @@ function makeUniqueName(room, rawName) {
   return name;
 }
 
-// Returns { player } or { error }.
 function addPlayer(room, rawName) {
   if (room.phase !== 'lobby') return { error: 'That game has already started.' };
 
@@ -95,30 +81,28 @@ function addPlayer(room, rawName) {
   if (!name) return { error: 'Please enter a name.' };
 
   const player = {
-    id: crypto.randomUUID(), // secret that lets the player reconnect
+    id: crypto.randomUUID(), // secret, the phone needs it to rejoin
     socketId: null,
     name,
     connected: true,
-    alive: true, // false once knocked out of a tournament
+    alive: true,
     eliminatedInRound: null,
-    total: 0, // team mode score, lowest wins
-    tap: null, // this round: { status: 'ok' | 'false-start' | 'miss', ms }
+    total: 0,
+    tap: null, // { status: 'ok' | 'false-start' | 'miss', ms }
   };
   room.players.push(player);
   return { player };
 }
 
-// Someone pressed "Leave". Once the game has started we keep their row, so the
-// leaderboard stays complete.
 function removePlayer(room, player) {
   if (room.phase === 'lobby') {
     room.players = room.players.filter((other) => other !== player);
   } else {
+    // keep them in the list so the leaderboard stays complete
     disconnectPlayer(room, player);
   }
 }
 
-// Dropping out in the middle of a round counts as no tap.
 function disconnectPlayer(room, player) {
   player.connected = false;
   const roundIsRunning = room.phase === 'waiting' || room.phase === 'go';
@@ -131,9 +115,6 @@ function getAlivePlayers(room) {
   return room.players.filter((player) => player.alive);
 }
 
-// ---------- Playing a round ----------
-
-// Returns an error message, or null if the game can start.
 function getStartError(room) {
   if (room.phase !== 'lobby') return 'The game has already started.';
   const connected = room.players.filter((player) => player.connected).length;
@@ -144,34 +125,30 @@ function getStartError(room) {
   return null;
 }
 
-// The screen turns red.
 function startRound(room) {
   room.round += 1;
   room.phase = 'waiting';
-  room.results = [];
+  room.roundResults = [];
   for (const player of room.players) {
     player.tap = null;
-    // Don't make everyone wait for a phone that isn't there.
+    // don't make everyone wait for a phone that isn't there
     if (player.alive && !player.connected) player.tap = { status: 'miss', ms: null };
   }
 }
 
-// The screen turns green.
 function goGreen(room) {
   room.phase = 'go';
 }
 
-// Saves a player's tap. Returns true if it counted.
-// The phone sends 0 ms when it was tapped while still red.
 function recordTap(room, player, round, ms) {
   const roundIsRunning = room.phase === 'waiting' || room.phase === 'go';
-  if (!roundIsRunning || round !== room.round) return false; // too late, old round
-  if (!player.alive || player.tap) return false; // out, or already tapped
+  if (!roundIsRunning || round !== room.round) return false;
+  if (!player.alive || player.tap) return false;
   if (!Number.isFinite(ms)) return false;
 
-  if (room.phase === 'waiting' || ms < ANTICIPATION_MS) {
+  if (room.phase === 'waiting' || ms < FALSE_START_MS) {
     player.tap = { status: 'false-start', ms: null };
-  } else if (ms > TAP_WINDOW_MS) {
+  } else if (ms > ROUND_TIMEOUT_MS) {
     player.tap = { status: 'miss', ms: null };
   } else {
     player.tap = { status: 'ok', ms: Math.round(ms) };
@@ -183,56 +160,52 @@ function hasEveryoneTapped(room) {
   return getAlivePlayers(room).every((player) => player.tap);
 }
 
-// Scores the round and moves the room to 'results' or 'finished'.
 function endRound(room) {
-  const active = getAlivePlayers(room);
-  for (const player of active) {
+  const alivePlayers = getAlivePlayers(room);
+  for (const player of alivePlayers) {
     if (!player.tap) player.tap = { status: 'miss', ms: null };
   }
 
   if (room.mode === 'team') {
-    for (const player of active) player.total += getRoundScore(player.tap);
+    for (const player of alivePlayers) {
+      // capped, otherwise not tapping at all would beat a very slow tap
+      player.total +=
+        player.tap.status === 'ok' ? Math.min(player.tap.ms, MISS_PENALTY_MS) : MISS_PENALTY_MS;
+    }
   } else {
-    for (const player of chooseEliminated(active)) {
+    for (const player of chooseEliminated(alivePlayers)) {
       player.alive = false;
       player.eliminatedInRound = room.round;
     }
   }
 
-  room.results = rankRound(active);
+  room.roundResults = rankRound(alivePlayers);
 
   const isOver =
     room.mode === 'team' ? room.round >= TEAM_ROUNDS : getAlivePlayers(room).length === 1;
   room.phase = isOver ? 'finished' : 'results';
 }
 
-// Team mode: a slow tap never costs more than not tapping at all.
-function getRoundScore(tap) {
-  return tap.status === 'ok' ? Math.min(tap.ms, PENALTY_MS) : PENALTY_MS;
-}
+function chooseEliminated(alivePlayers) {
+  const finishers = alivePlayers.filter((player) => player.tap.status === 'ok');
 
-// Tournament mode: decides who goes out this round.
-function chooseEliminated(active) {
-  const finishers = active.filter((player) => player.tap.status === 'ok');
-
-  // Nobody has a valid time, so nobody goes out and the round is replayed.
+  // everyone missed, so nobody goes out and the round gets replayed
   if (finishers.length === 0) return [];
 
-  // The slowest time that still gets through. If several players share that
-  // exact time they all stay in, because we only drop times ABOVE it.
-  const survivorCount = active.length - Math.floor(active.length / 2);
+  const survivorCount = alivePlayers.length - Math.floor(alivePlayers.length / 2);
   const times = finishers.map((player) => player.tap.ms).sort((a, b) => a - b);
+  // slowest time that still gets through. only times above it are dropped,
+  // so players tied exactly at the cutoff all stay in
   const cutoff = times[Math.min(survivorCount, times.length) - 1];
 
-  return active.filter((player) => player.tap.status !== 'ok' || player.tap.ms > cutoff);
+  return alivePlayers.filter((player) => player.tap.status !== 'ok' || player.tap.ms > cutoff);
 }
 
-// Fastest first, then everyone without a valid time. Equal times share a place.
-function rankRound(active) {
-  const finishers = active
+function rankRound(alivePlayers) {
+  const finishers = alivePlayers
     .filter((player) => player.tap.status === 'ok')
     .sort((a, b) => a.tap.ms - b.tap.ms);
-  const others = active.filter((player) => player.tap.status !== 'ok');
+  const others = alivePlayers.filter((player) => player.tap.status !== 'ok');
 
   return [...finishers, ...others].map((player) => ({
     name: player.name,
@@ -247,12 +220,8 @@ function rankRound(active) {
   }));
 }
 
-// ---------- End of the game ----------
-
-// The final leaderboard: [{ place, name, total, eliminatedInRound }]
 function getStandings(room) {
-  // Compare returns below 0 if a finished ahead of b, and 0 if they tied.
-  const compare = room.mode === 'team' ? (a, b) => a.total - b.total : compareTournament;
+  const compare = room.mode === 'team' ? compareTeam : compareTournament;
 
   return [...room.players].sort(compare).map((player) => ({
     place: 1 + room.players.filter((other) => compare(other, player) < 0).length,
@@ -262,20 +231,22 @@ function getStandings(room) {
   }));
 }
 
-// Lasting more rounds is better. The champion was never eliminated.
-// Players knocked out in the same round share a place.
+function compareTeam(a, b) {
+  return a.total - b.total;
+}
+
 function compareTournament(a, b) {
+  // the champion has no eliminatedInRound, so count that as lasting forever
   const roundsA = a.eliminatedInRound || Infinity;
   const roundsB = b.eliminatedInRound || Infinity;
   if (roundsA === roundsB) return 0;
   return roundsA > roundsB ? -1 : 1;
 }
 
-// Back to the lobby with the same people. Anyone who has left is dropped.
 function resetRoom(room) {
   room.phase = 'lobby';
   room.round = 0;
-  room.results = [];
+  room.roundResults = [];
   room.players = room.players.filter((player) => player.connected);
   for (const player of room.players) {
     player.alive = true;
@@ -285,11 +256,9 @@ function resetRoom(room) {
   }
 }
 
-// ---------- What each screen is allowed to see ----------
-// These never include player ids, because an id is what lets you rejoin.
-
+// player ids stay out of these views, anyone who knows an id can rejoin as that player
 function getHostView(room) {
-  const active = getAlivePlayers(room);
+  const alivePlayers = getAlivePlayers(room);
   return {
     code: room.code,
     mode: room.mode,
@@ -297,9 +266,9 @@ function getHostView(room) {
     round: room.round,
     totalRounds: TEAM_ROUNDS,
     players: room.players.map((player) => ({ name: player.name, connected: player.connected })),
-    aliveCount: active.length,
-    tappedCount: active.filter((player) => player.tap).length,
-    results: room.results,
+    aliveCount: alivePlayers.length,
+    tappedCount: alivePlayers.filter((player) => player.tap).length,
+    results: room.roundResults,
     standings: room.phase === 'finished' ? getStandings(room) : [],
   };
 }
@@ -314,17 +283,18 @@ function getPlayerView(room, player) {
     round: room.round,
     totalRounds: TEAM_ROUNDS,
     aliveCount: getAlivePlayers(room).length,
-    results: room.results,
+    results: room.roundResults,
     standings: room.phase === 'finished' ? getStandings(room) : [],
   };
 }
 
 module.exports = {
-  TAP_WINDOW_MS,
+  MIN_RED_MS,
+  MAX_RED_MS,
+  ROUND_TIMEOUT_MS,
   createRoom,
   getRoom,
   deleteRoom,
-  touchRoom,
   getIdleRooms,
   setMode,
   addPlayer,

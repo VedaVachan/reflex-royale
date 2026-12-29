@@ -1,46 +1,27 @@
-// The phone screen: join, wait, tap, see results.
-// The server sends the state after every change. The only thing this page works
-// out by itself is the reaction time, so network lag can't affect it.
-
 const socket = io();
-const STORAGE_KEY = 'reflex-player'; // { code, playerId, name }
+const STORAGE_KEY = 'reflex-player';
 
-let state = null; // latest state from the server
+let state = null;
 
-// The tap screen is always in one of these:
-//   'off'   not showing, or we already tapped
-//   'red'   a tap now is a false start
-//   'green' a tap now is measured
-let light = 'off';
+let light = 'off'; // 'red', 'green', or 'off' once we've tapped
 let round = 0;
-let greenAt = 0; // performance.now() when this phone turned green
+let greenAt = 0;
 
-// ---------- Remembering who we are ----------
-
-// sessionStorage belongs to this tab: after a refresh we rejoin straight away.
-// localStorage belongs to the phone: in a new tab we offer a "Rejoin" button.
-// (Rejoining automatically there would stop you testing with several tabs.)
-
-function saveMe(me) {
-  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(me));
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(me));
-}
-
+// sessionStorage is per tab, so a refresh rejoins straight away. localStorage is shared,
+// so a new tab only offers a rejoin button (otherwise you can't test with several tabs)
 function loadMe(storage) {
   return JSON.parse(storage.getItem(STORAGE_KEY));
 }
 
 function forgetMe() {
-  // Another tab may have saved a different player, so leave that one alone.
+  // another tab might have saved a different player, don't wipe that one
   const mine = loadMe(sessionStorage) || loadMe(localStorage);
   const saved = loadMe(localStorage);
   if (saved && saved.playerId === mine.playerId) localStorage.removeItem(STORAGE_KEY);
   sessionStorage.removeItem(STORAGE_KEY);
 }
 
-// ---------- Connecting ----------
-
-// Runs on page load and again after every automatic reconnect.
+// also runs after every reconnect, not just on page load
 socket.on('connect', () => {
   byId('banner').hidden = true;
   const me = loadMe(sessionStorage);
@@ -48,7 +29,7 @@ socket.on('connect', () => {
 });
 
 socket.on('disconnect', (reason) => {
-  // The server only disconnects us when this player was opened in another tab.
+  // the server only kicks us when the same player gets opened in another tab
   const replaced = reason === 'io server disconnect';
   byId('banner').textContent = replaced
     ? 'You are playing in another tab.'
@@ -56,7 +37,10 @@ socket.on('disconnect', (reason) => {
   byId('banner').hidden = false;
 });
 
-socket.on('joined', saveMe);
+socket.on('joined', (me) => {
+  sessionStorage.setItem(STORAGE_KEY, JSON.stringify(me));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(me));
+});
 
 socket.on('room-closed', () => {
   forgetMe();
@@ -66,8 +50,6 @@ socket.on('room-closed', () => {
 socket.on('problem', (message) => {
   byId('problem').textContent = message;
 });
-
-// ---------- Home screen ----------
 
 function showHome(problem) {
   setLight('off');
@@ -91,23 +73,18 @@ function leave() {
 byId('leave').addEventListener('click', leave);
 byId('leave-results').addEventListener('click', leave);
 
-function setUpHome() {
-  const codeInLink = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
-  byId('room').value = codeInLink.slice(0, 4);
-  if (codeInLink) byId('name').focus();
+const codeInLink = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+byId('room').value = codeInLink.slice(0, 4);
+if (codeInLink) byId('name').focus();
 
-  const saved = loadMe(localStorage);
-  if (saved && (!codeInLink || codeInLink === saved.code)) {
-    byId('rejoin').textContent = `Rejoin ${saved.code} as ${saved.name}`;
-    byId('rejoin').hidden = false;
-    byId('rejoin').addEventListener('click', () => {
-      socket.emit('rejoin', saved.code, saved.playerId);
-    });
-  }
+const savedMe = loadMe(localStorage);
+if (savedMe && (!codeInLink || codeInLink === savedMe.code)) {
+  byId('rejoin').textContent = `Rejoin ${savedMe.code} as ${savedMe.name}`;
+  byId('rejoin').hidden = false;
+  byId('rejoin').addEventListener('click', () => {
+    socket.emit('rejoin', savedMe.code, savedMe.playerId);
+  });
 }
-setUpHome();
-
-// ---------- The round ----------
 
 function setLight(newLight) {
   light = newLight;
@@ -133,11 +110,11 @@ socket.on('ready', (newRound) => {
 });
 
 socket.on('go', () => {
-  // Skip this if we already false-started, are a spectator, or just rejoined.
+  // already false-started, spectating, or just rejoined
   if (light !== 'red') return;
 
-  // The browser calls this right before it draws the next frame, so the clock
-  // starts when green reaches the screen and not when the message arrived.
+  // the phone times itself from when green shows up on its own screen,
+  // so a slow connection doesn't make anyone's time worse
   requestAnimationFrame(() => {
     if (light !== 'red') return;
     setLight('green');
@@ -147,25 +124,24 @@ socket.on('go', () => {
   });
 });
 
-byId('tap').addEventListener('pointerdown', () => {
+function onTap() {
   const now = performance.now();
 
   if (light === 'red') {
     setLight('off');
     showTapScreen('Too early!', 'That was still red');
-    socket.emit('tap', round, 0); // 0 ms means false start
+    socket.emit('tap', round, 0); // 0 counts as a false start
   } else if (light === 'green') {
     const ms = Math.round(now - greenAt);
     setLight('off');
     showTapScreen(`${ms} ms`, 'Waiting for the others…');
     socket.emit('tap', round, ms);
   }
-});
+}
+byId('tap').addEventListener('pointerdown', onTap);
 
-// Stop a long press from opening the browser's menu.
+// a long press would open the browser menu
 byId('tap').addEventListener('contextmenu', (event) => event.preventDefault());
-
-// ---------- Drawing the state ----------
 
 function showMessage(title, text) {
   byId('message-name').textContent = state.name;
@@ -184,7 +160,7 @@ socket.on('state', (newState) => {
   } else if (state.phase === 'results' || state.phase === 'finished') {
     renderResults();
   } else if (state.alive) {
-    // We only get here by reconnecting in the middle of a round.
+    // only happens when reconnecting in the middle of a round
     showMessage("You're back!", 'You missed this round. The next one starts soon.');
   } else {
     showMessage('Spectating', 'A round is being played. Watch the big screen!');
@@ -206,10 +182,8 @@ function renderResults() {
   window.scrollTo(0, 0);
 }
 
-// Each of these returns [big title, smaller text].
-
 function getRoundText() {
-  const mine = state.results.find((result) => result.name === state.name);
+  const mine = state.results.find((roundResult) => roundResult.name === state.name);
   if (!mine) return ['Spectating', `${state.aliveCount} players still in`];
 
   let text = tapText(mine);
@@ -218,7 +192,7 @@ function getRoundText() {
   if (state.mode === 'team') return [text, `Your total is ${mine.total} ms`];
   if (mine.eliminated) return [text, 'Eliminated, now spectating'];
 
-  const nobodyOut = state.results.every((result) => !result.eliminated);
+  const nobodyOut = state.results.every((roundResult) => !roundResult.eliminated);
   if (nobodyOut) return [text, 'Nobody is out. This round is played again!'];
   return [text, `You're through! ${state.aliveCount} players left`];
 }
