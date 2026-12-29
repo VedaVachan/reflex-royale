@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Host – Reflex Royale</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="host">
+    <p id="banner" class="banner" role="status" hidden></p>
+
+    <header>
+      <a class="logo" href="/">Reflex <b>Royale</b></a>
+      <button id="new-room" class="quiet">New room</button>
+    </header>
+
+    <section id="lobby" class="screen" hidden>
+      <div class="join-info">
+        <img id="qr" alt="QR code to join the game" />
+        <div>
+          <p>Scan the code, or go to <strong id="join-address"></strong> and enter</p>
+          <p id="code" class="code"></p>
+        </div>
+      </div>
+
+      <div class="modes" role="group" aria-label="Game mode">
+        <button data-mode="team" aria-pressed="false">
+          <strong>Team</strong>
+          <span>2–15 players. 5 rounds, lowest total time wins.</span>
+        </button>
+        <button data-mode="tournament" aria-pressed="false">
+          <strong>Tournament</strong>
+          <span>Any size. The slower half is out each round.</span>
+        </button>
+      </div>
+
+      <div class="title-row">
+        <h2 id="player-count"></h2>
+        <button id="start" class="primary">Start game</button>
+      </div>
+      <p id="problem" class="problem" role="alert"></p>
+      <ul id="players" class="players"></ul>
+    </section>
+
+    <section id="round" class="screen stage" hidden>
+      <p id="round-title"></p>
+      <h1 id="round-word"></h1>
+      <p id="round-progress"></p>
+    </section>
+
+    <section id="results" class="screen" hidden>
+      <div class="title-row">
+        <div>
+          <p id="results-round"></p>
+          <h1 id="results-title"></h1>
+        </div>
+        <button id="next" class="primary">Next round</button>
+        <button id="again" class="primary">Play again</button>
+      </div>
+      <ol id="results-list" class="rows"></ol>
+
+      <div id="last-round">
+        <h2>Last round</h2>
+        <ol id="last-round-list" class="rows"></ol>
+      </div>
+    </section>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="shared.js"></script>
+    <script src="host.js"></script>
+  </body>
+</html>

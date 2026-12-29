@@ -1,0 +1,350 @@
+:root {
+  --bg: #14121f;
+  --panel: #242136;
+  --text: #ffffff;
+  --muted: #b5b0cc;
+  --red: #d81e3a;
+  --green: #14c95a;
+  --yellow: #ffd23f;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Our display rules below would otherwise beat the hidden attribute. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh; /* leaves room for the phone's address bar */
+  background: var(--bg);
+  color: var(--text);
+  font-family: ui-rounded, 'SF Pro Rounded', 'Nunito', 'Trebuchet MS', system-ui, sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: clamp(2.2rem, 10vw, 3.5rem);
+  font-weight: 900;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+h2 {
+  font-size: 1.6rem;
+}
+
+a {
+  color: var(--yellow);
+}
+
+.logo {
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 900;
+}
+
+.logo b {
+  color: var(--yellow);
+}
+
+/* ---------- Buttons and form ---------- */
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: 1rem;
+  padding: 0.8rem 1.2rem;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+input:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 3px;
+}
+
+.primary {
+  background: var(--yellow);
+  color: var(--bg);
+  font-size: 1.4rem;
+  font-weight: 900;
+}
+
+.quiet {
+  background: var(--panel);
+  color: var(--muted);
+}
+
+input {
+  width: 100%;
+  background: var(--panel);
+  font-size: 1.4rem;
+}
+
+form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+form .primary {
+  margin-top: 0.75rem;
+}
+
+.code {
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+
+.problem {
+  min-height: 1.5em;
+  color: var(--yellow);
+}
+
+.banner {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 1;
+  padding: 0.6rem;
+  background: var(--yellow);
+  color: var(--bg);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ---------- Red and green ---------- */
+
+body.red {
+  background: var(--red);
+}
+
+body.green {
+  background: var(--green);
+  color: var(--bg);
+  animation: flash 0.2s ease-out;
+}
+
+@keyframes flash {
+  from {
+    background: white;
+  }
+}
+
+/* A screen with one big message in the middle */
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  text-align: center;
+}
+
+.stage h1 {
+  font-size: clamp(3rem, 17vw, 9rem);
+}
+
+/* ---------- Results ---------- */
+
+.rows {
+  list-style: none;
+  margin: 1rem 0;
+  padding: 0;
+}
+
+.rows li {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr auto;
+  gap: 0 0.6rem;
+  align-items: baseline;
+  margin-bottom: 0.4rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 0.8rem;
+  background: var(--panel);
+  break-inside: avoid;
+}
+
+.rows .place {
+  font-weight: 900;
+}
+
+.rows .name {
+  overflow-wrap: anywhere;
+}
+
+.rows .value {
+  font-weight: 700;
+}
+
+.rows .note {
+  grid-column: 2 / -1;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.rows .out .name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.rows .me {
+  outline: 3px solid var(--yellow);
+}
+
+/* ---------- Player page (phone) ---------- */
+
+.player .screen {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+.player #home {
+  display: grid;
+  gap: 1rem;
+}
+
+.player .stage {
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+#tap {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+/* ---------- Host page (laptop or TV) ---------- */
+
+.host header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 2rem;
+  font-size: 1.5rem;
+}
+
+.host header .quiet {
+  font-size: 1rem;
+}
+
+.host.red header,
+.host.green header {
+  visibility: hidden;
+}
+
+.host .screen {
+  max-width: 75rem;
+  margin: 0 auto;
+  padding: 1rem 2rem 3rem;
+}
+
+.host .stage {
+  min-height: 75vh;
+  font-size: 2rem;
+}
+
+.join-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem;
+  align-items: center;
+  font-size: 1.5rem;
+}
+
+.join-info img {
+  width: 15rem;
+  height: 15rem;
+  border-radius: 1rem;
+  background: white;
+}
+
+.join-info .code {
+  color: var(--yellow);
+  font-size: clamp(4.5rem, 13vw, 10rem);
+  line-height: 1.1;
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+  margin: 2rem 0;
+}
+
+.modes button {
+  display: grid;
+  gap: 0.2rem;
+  background: var(--panel);
+  color: var(--muted);
+  text-align: left;
+}
+
+.modes strong {
+  color: var(--text);
+  font-size: 1.4rem;
+}
+
+.modes [aria-pressed='true'] {
+  box-shadow: inset 0 0 0 4px var(--yellow);
+}
+
+.title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.title-row button {
+  flex-shrink: 0;
+}
+
+.players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.players li {
+  padding: 0.4rem 1rem;
+  border-radius: 2rem;
+  background: var(--panel);
+  font-weight: 700;
+}
+
+.players .offline {
+  color: var(--muted);
+}
+
+/* Long lists flow into columns so 100 players fit on a TV. */
+.host .rows {
+  columns: 20rem;
+}
