@@ -2,7 +2,7 @@
 
 A quick reaction game for the office, played on your phone.
 
-Live link: https://reflex-royale-u398.onrender.com
+Live link: https://reflex-royale-ohz4.onrender.com
 
 ## The game
 
