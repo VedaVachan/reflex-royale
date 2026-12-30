@@ -7,6 +7,7 @@ import pytest
 from socketio import AsyncSimpleClient
 
 import game
+import server
 
 
 @pytest.fixture
@@ -252,6 +253,10 @@ def test_when_a_host_who_plays_along_leaves_the_room_closes(url):
         assert game.get_room(me['code']) is None
         await close(host, ben)
     asyncio.run(play())
+
+
+def test_both_app_names_start_the_full_game():
+    assert server.fastapi_app is server.app
 
 
 def test_the_browser_has_to_check_for_new_files(url):

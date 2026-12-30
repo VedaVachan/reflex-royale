@@ -346,7 +346,9 @@ async def start_background_tasks():
     background_tasks.append(sio.start_background_task(close_idle_rooms))
 
 
-app = socketio.ASGIApp(sio, fastapi_app, on_startup=start_background_tasks)
+# both names are the full game. fastapi_app on its own has the pages but no socket.io, and
+# when render started that one, the host page stayed empty
+app = fastapi_app = socketio.ASGIApp(sio, fastapi_app, on_startup=start_background_tasks)
 
 
 # "python server.py" also lets phones on the same wifi connect
